@@ -1,0 +1,66 @@
+services:
+  app:
+    build: .
+    container_name: transflow_app
+    command: uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload
+    env_file: .env
+    depends_on:
+      - mongo
+      - redis
+      - rabbitmq
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./:/app
+
+
+  worker:
+    image: transflow_package-worker
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "-u", "-m", "src.consumer"]
+    environment:
+      - PYTHONUNBUFFERED=1
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=guest
+      - RABBITMQ_PASS=guest
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - EXCHANGE_NAME=transflow_exchange
+      - QUEUE_NAME=corridas_queue
+      - ROUTING_KEY=corrida_finalizada
+    depends_on:
+      - rabbitmq
+      - redis
+      - mongo
+    networks:
+      - default
+
+  mongo:
+    image: mongo:6.0
+    container_name: transflow_mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  redis:
+    image: redis:7
+    container_name: transflow_redis
+    ports:
+      - "6379:6379"
+
+  rabbitmq:
+    image: rabbitmq:3.11-management
+    container_name: transflow_rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
+volumes:
+  mongo_data:
